@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
-// The SDK types its schemas against zod/v4; importing bare 'zod' yields the v3 API,
-// which makes registerTool's inference explode (TS2589) and OOMs tsc.
-import { z } from 'zod/v4';
+import { z } from 'zod';
 import { TrelloClient } from './trello-client.js';
 import { TrelloHealthEndpoints, HealthEndpointSchemas } from './health/health-endpoints.js';
 import { formatCardListResponse } from './card-list-preview.js';
@@ -41,7 +38,7 @@ class TrelloServer {
 
     this.server = new McpServer({
       name: 'trello-server',
-      version: '1.8.1',
+      version: '1.7.1',
     });
 
     this.setupTools();
@@ -297,52 +294,6 @@ class TrelloServer {
           const card = await this.trelloClient.archiveCard(boardId, cardId);
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(card, null, 2) }],
-          };
-        } catch (error) {
-          return this.handleError(error);
-        }
-      }
-    );
-
-    // ─── Watch Card (subscribe/unsubscribe) ──
-    this.server.registerTool(
-      'watch_card',
-      {
-        title: 'Watch Card',
-        description: 'Subscribe or unsubscribe from watching a card for activity notifications',
-        inputSchema: {
-          cardId: z.string().describe('ID of the card to watch/unwatch'),
-          subscribed: z.boolean().describe('Set to true to start watching, false to stop'),
-        },
-      },
-      async ({ cardId, subscribed }) => {
-        try {
-          const card = await this.trelloClient.watchCard(cardId, subscribed);
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(card, null, 2) }],
-          };
-        } catch (error) {
-          return this.handleError(error);
-        }
-      }
-    );
-
-    // ─── Watch List (subscribe/unsubscribe) ──
-    this.server.registerTool(
-      'watch_list',
-      {
-        title: 'Watch List',
-        description: 'Subscribe or unsubscribe from watching a list for activity notifications',
-        inputSchema: {
-          listId: z.string().describe('ID of the list to watch/unwatch'),
-          subscribed: z.boolean().describe('Set to true to start watching, false to stop'),
-        },
-      },
-      async ({ listId, subscribed }) => {
-        try {
-          const list = await this.trelloClient.watchList(listId, subscribed);
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(list, null, 2) }],
           };
         } catch (error) {
           return this.handleError(error);
@@ -672,7 +623,7 @@ class TrelloServer {
       },
       async ({ boardId, cardId, data, name, mimeType }) => {
         try {
-          const attachment = await this.trelloClient.attachImageDataToCard(
+          const attachment = await this.trelloClient.attachDataToCard(
             boardId,
             cardId,
             data,
@@ -1516,49 +1467,6 @@ class TrelloServer {
           await this.trelloClient.deleteLabel(labelId);
           return {
             content: [{ type: 'text' as const, text: 'Label deleted successfully' }],
-          };
-        } catch (error) {
-          return this.handleError(error);
-        }
-      }
-    );
-
-    this.server.registerTool(
-      'set_card_custom_field',
-      {
-        title: 'Set Card Custom Field',
-        description:
-          'Set a custom field value on a card. For text/number/date/checkbox fields, pass value (e.g. {text: "foo"}, {number: "2"}, {date: "2026-04-13T00:00:00.000Z"}, {checked: "true"}). For dropdown/list fields, pass idValue with an option id from get_board_custom_fields. Omit both value and idValue to clear the field.',
-        inputSchema: {
-          cardId: z.string().describe('ID of the Trello card'),
-          customFieldId: z
-            .string()
-            .describe('ID of the custom field definition (from get_board_custom_fields)'),
-          value: z
-            .object({
-              text: z.string().optional(),
-              number: z.string().optional(),
-              date: z.string().optional(),
-              checked: z.string().optional(),
-            })
-            .optional()
-            .describe('Value for text/number/date/checkbox fields'),
-          idValue: z
-            .string()
-            .optional()
-            .describe('Option ID for dropdown/list fields'),
-        },
-      },
-      async ({ cardId, customFieldId, value, idValue }) => {
-        try {
-          const result = await this.trelloClient.setCardCustomField(
-            cardId,
-            customFieldId,
-            value,
-            idValue
-          );
-          return {
-            content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
           };
         } catch (error) {
           return this.handleError(error);

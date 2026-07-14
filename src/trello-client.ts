@@ -1,5 +1,4 @@
 import axios, { AxiosInstance, CreateAxiosDefaults } from 'axios';
-import FormData from 'form-data';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import {
   TrelloConfig,
@@ -19,6 +18,8 @@ import {
   TrelloMember,
   TrelloLabelDetails,
   TrelloCustomFieldDefinition,
+  TrelloCustomFieldOption,
+  TrelloCustomFieldItem,
 } from './types.js';
 import { createTrelloRateLimiters } from './rate-limiter.js';
 import { McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
@@ -31,6 +32,23 @@ import { validateExternalUrl } from './url-validator.js';
 // Path for storing active board/workspace configuration
 const CONFIG_DIR = path.join(process.env.HOME || process.env.USERPROFILE || '.', '.trello-mcp');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
+
+type TrelloRequestReturn =
+  | TrelloAction
+  | TrelloAttachment
+  | TrelloBoard
+  | TrelloCard
+  | TrelloCheckItem
+  | TrelloChecklist
+  | TrelloComment
+  | EnhancedTrelloCard
+  | string
+  | boolean
+  | TrelloList
+  | TrelloWorkspace
+  | TrelloCustomFieldDefinition
+  | TrelloCustomFieldOption
+  | TrelloCustomFieldItem;
 
 export class TrelloClient {
   private axiosInstance: AxiosInstance;
@@ -188,9 +206,10 @@ export class TrelloClient {
 
   private static readonly MAX_RETRY_ATTEMPTS = 3;
 
-  // T is unconstrained on purpose: it only threads the caller's return type through.
-  // A closed union here excluded every T[] and broke each new return shape.
-  private async handleRequest<T>(requestFn: () => Promise<T>, retryCount: number = 0): Promise<T> {
+  private async handleRequest<T extends TrelloRequestReturn>(
+    requestFn: () => Promise<T>,
+    retryCount: number = 0
+  ): Promise<T> {
     try {
       return await requestFn();
     } catch (error) {
@@ -379,7 +398,7 @@ export class TrelloClient {
       name: string;
       description?: string;
       dueDate?: string;
-      dueReminder?: number | null;
+      dueReminder?: number;
       start?: string;
       labels?: string[];
     }
@@ -405,7 +424,7 @@ export class TrelloClient {
       name?: string;
       description?: string;
       dueDate?: string;
-      dueReminder?: number | null;
+      dueReminder?: number;
       start?: string;
       dueComplete?: boolean;
       labels?: string[];
@@ -501,19 +520,6 @@ export class TrelloClient {
     });
   }
 
-  async watchCard(cardId: string, subscribed: boolean): Promise<TrelloCard> {
-    return this.handleRequest(async () => {
-      const response = await this.axiosInstance.put(`/cards/${cardId}`, {
-        subscribed,
-      });
-      return response.data;
-    });
-  }
-
-  async watchList(listId: string, subscribed: boolean): Promise<TrelloList> {
-    return this.updateList(listId, { subscribed });
-  }
-
   async getMyCards(): Promise<TrelloCard[]> {
     return this.handleRequest(async () => {
       const response = await this.axiosInstance.get('/members/me/cards');
@@ -554,46 +560,9 @@ export class TrelloClient {
     name?: string,
     mimeType?: string
   ): Promise<TrelloAttachment> {
-    return this.handleRequest(async () => {
-      // Convert base64 or data URL to buffer
-      let buffer: Buffer;
-      let effectiveMimeType = mimeType || 'image/png';
-
-      if (imageData.startsWith('data:')) {
-        // Extract mime type and base64 data from data URL
-        const matches = imageData.match(/^data:([^;]+);base64,(.+)$/);
-        if (matches) {
-          effectiveMimeType = matches[1];
-          buffer = Buffer.from(matches[2], 'base64');
-        } else {
-          throw new McpError(ErrorCode.InvalidRequest, 'Invalid data URL format');
-        }
-      } else {
-        // Assume it's raw base64
-        buffer = Buffer.from(imageData, 'base64');
-      }
-
-      // Create form data for multipart upload
-      const form = new FormData();
-      const fileName = name || `screenshot-${Date.now()}.png`;
-
-      form.append('file', buffer, {
-        filename: fileName,
-        contentType: effectiveMimeType,
-      });
-
-      form.append('name', fileName);
-      form.append('mimeType', effectiveMimeType);
-
-      // Upload file directly to Trello
-      const response = await this.axiosInstance.post(`/cards/${cardId}/attachments`, form, {
-        headers: {
-          ...form.getHeaders(),
-        },
-      });
-
-      return response.data;
-    });
+    return this.handleRequest(() =>
+      attachments.attachImageData(this.axiosInstance, { cardId, imageData, name, mimeType })
+    );
   }
 
   async attachFileToCard(
@@ -1201,10 +1170,7 @@ export class TrelloClient {
     });
   }
 
-  // Custom field methods
-  async getBoardCustomFields(
-    boardId?: string
-  ): Promise<TrelloCustomFieldDefinition[]> {
+  async searchLabels(boardId: string | undefined, query: string): Promise<TrelloLabelDetails[]> {
     const effectiveBoardId = boardId || this.activeConfig.boardId || this.defaultBoardId;
     if (!effectiveBoardId) {
       throw new McpError(
@@ -1212,46 +1178,14 @@ export class TrelloClient {
         'boardId is required when no default board is configured'
       );
     }
-    const response = await this.axiosInstance.get(
-      `/boards/${effectiveBoardId}/customFields`
-    );
-    return response.data;
-  }
-
-  async setCardCustomField(
-    cardId: string,
-    customFieldId: string,
-    value?: { text?: string; number?: string; date?: string; checked?: string },
-    idValue?: string
-  ): Promise<unknown> {
-    const body: { value?: object | string; idValue?: string } = {};
-    if (idValue !== undefined) {
-      body.idValue = idValue;
-    } else if (value !== undefined) {
-      body.value = value;
-    } else {
-      body.value = '';
-    }
-    const response = await this.axiosInstance.put(
-      `/cards/${cardId}/customField/${customFieldId}/item`,
-      body
-    );
-    return response.data;
-  }
-
-  async searchLabels(boardId: string | undefined, query: string): Promise<TrelloLabelDetails[]> {
-    const labels = await this.getBoardLabels(boardId);
-    const normalizedQuery = query.trim().toLowerCase();
-    if (!normalizedQuery) {
-      return [];
-    }
-
-    return labels.filter(label => {
-      const normalizedName = label.name.toLowerCase();
-      const normalizedColor = label.color?.toLowerCase() ?? '';
-
-      return (
-        normalizedName.includes(normalizedQuery) || normalizedColor.includes(normalizedQuery)
+    return this.handleRequest(async () => {
+      const response = await this.axiosInstance.get(`/boards/${effectiveBoardId}/labels`);
+      const labels: TrelloLabelDetails[] = response.data;
+      const q = query.toLowerCase();
+      return labels.filter(
+        (l) =>
+          (l.name || '').toLowerCase().includes(q) ||
+          (l.color || '').toLowerCase().includes(q)
       );
     });
   }
@@ -1462,61 +1396,3 @@ export class TrelloClient {
     });
   }
 }
-
-const MIME_TYPES: Readonly<{ [key: string]: string }> = Object.freeze({
-  // Images
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.png': 'image/png',
-  '.gif': 'image/gif',
-  '.bmp': 'image/bmp',
-  '.svg': 'image/svg+xml',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-
-  // Documents
-  '.pdf': 'application/pdf',
-  '.doc': 'application/msword',
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.xls': 'application/vnd.ms-excel',
-  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.ppt': 'application/vnd.ms-powerpoint',
-  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-
-  // Text
-  '.txt': 'text/plain',
-  '.md': 'text/markdown',
-  '.csv': 'text/csv',
-  '.log': 'text/plain',
-
-  // Code
-  '.html': 'text/html',
-  '.htm': 'text/html',
-  '.css': 'text/css',
-  '.js': 'application/javascript',
-  '.mjs': 'application/javascript',
-  '.ts': 'application/typescript',
-  '.tsx': 'application/typescript',
-  '.jsx': 'application/javascript',
-  '.json': 'application/json',
-  '.xml': 'application/xml',
-  '.yaml': 'text/yaml',
-  '.yml': 'text/yaml',
-
-  // Archives
-  '.zip': 'application/zip',
-  '.tar': 'application/x-tar',
-  '.gz': 'application/gzip',
-  '.rar': 'application/vnd.rar',
-  '.7z': 'application/x-7z-compressed',
-
-  // Media
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.mp4': 'video/mp4',
-  '.avi': 'video/x-msvideo',
-  '.mov': 'video/quicktime',
-  '.wmv': 'video/x-ms-wmv',
-  '.flv': 'video/x-flv',
-  '.webm': 'video/webm',
-});
