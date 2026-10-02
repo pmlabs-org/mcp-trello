@@ -80,3 +80,7 @@ c9781a2  merge commit — PR #91 (dueReminder; individual commits already in for
 2892406  merge commit — PR #88 (mcp-evals devDependency; pre-SSRF dev churn)
 bb18a7b  merge commit — PR #87 (pre-SSRF dev churn)
 d6327cb  merge commit — PR #89 (SSRF protection; applied as 66e5017/42ec5b3)
+
+# --- mcp-trello: checkpoint + AC docs (2026-10-02) ---
+022e181  applied as 330f03c (checkpoint: patch diverges due to conflict resolution)
+d33a2ac  applied as f822b73 (docs AC tolerance: patch diverges)
