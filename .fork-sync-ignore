@@ -80,3 +80,30 @@ c9781a2  merge commit — PR #91 (dueReminder; individual commits already in for
 2892406  merge commit — PR #88 (mcp-evals devDependency; pre-SSRF dev churn)
 bb18a7b  merge commit — PR #87 (pre-SSRF dev churn)
 d6327cb  merge commit — PR #89 (SSRF protection; applied as 66e5017/42ec5b3)
+
+# --- mcp-trello: 2026-12-02 droplet drift cleanup ---
+# The droplet checkout drifted from origin (Sep-Dec 2026) and every weekly
+# push was rejected. Droplet reset to origin/main; these 16 upstream commits
+# were the ones origin still lacked. The first one conflicted, so sync.sh
+# rolled the whole repo back every Sunday.
+6a99ce4  already in fork in our own form — search_labels + remove_label_from_card (#100); patch conflicts with our labels code
+022e181  upstream author tooling — 331-file "checkpoint" (agent skills, mise.toml); not server code
+1949e18  upstream author tooling — PJAN-84 mise env materialize script
+ce9a21f  upstream author tooling — PJAN-84 managed hooks (mise.toml)
+cb126ca  upstream author tooling — hermes PM agent (Plane board ids)
+5c34761  upstream author tooling — hermes sentinel docs
+e5c1fa4  upstream author tooling — sentinel close-gate emission
+737292f  upstream author tooling — PJAN-80 .project.json manifest
+e17a471  upstream author tooling — materialize-env script op inject
+845efea  upstream author tooling — lifecycle mode declaration
+ffd6800  upstream author tooling — setup-plane.py replacement
+
+# --- mcp-trello: acceptance-criteria alias feature — DEFERRED 2026-12-02 ---
+# Real feature (AC/DoD heading aliases, honest not-found) but it ends in a
+# breaking 2.0.0-beta. Ignored until checked against our card format; to adopt,
+# remove these five lines and resolve the CHANGELOG / vitest.config conflicts.
+7fda3d9  deferred — feat(acceptance-criteria): match AC/DoD aliases, honest not-found
+d33a2ac  deferred — docs(acceptance-criteria): alias tolerance + rounding mode
+9b4effa  deferred — fix(ci): coverage ratchet + AC found/not-found in health
+c5b97b4  deferred — docs(acceptance-criteria): stale AC doc surfaces
+faf159b  deferred — chore(release): 2.0.0-beta.0 (breaking AC heading-tolerance change)
